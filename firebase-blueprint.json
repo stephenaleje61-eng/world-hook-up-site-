@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator registry document.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "label", "createdAt", "lastActiveAt"]
+    },
+    "AvailabilityListing": {
+      "title": "AvailabilityListing",
+      "description": "Admin-published consent-based 18+ adult availability profile.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "age": { "type": "number" },
+        "gender": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "country": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "additionalImages": { "type": "array" },
+        "contactType": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "consentConfirmed": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["available", "busy", "expired", "suspended"] },
+        "adminId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "title", "displayName", "age", "gender", "country", "region", "city", "description", "imageUrl", "additionalImages", "contactType", "consentConfirmed", "status", "adminId", "createdAt", "updatedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Public gallery picture post managed by the administrator via ImageKit.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "caption": { "type": "string", "maxLength": 1200 },
+        "country": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["published", "unpublished"] },
+        "likesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "title", "userId", "userName", "imageUrl", "caption", "country", "category", "status", "likesCount", "createdAt", "updatedAt"]
+    },
+    "Visitor": {
+      "title": "Visitor",
+      "description": "Anonymous visitor browser session record for real analytics and moderation.",
+      "type": "object",
+      "properties": {
+        "visitorId": { "type": "string", "minLength": 36, "maxLength": 64, "pattern": "^vis_[a-f0-9]{32}$" },
+        "visitorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lastView": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "visitCount": { "type": "number" },
+        "isBlocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["visitorId", "visitorName", "lastView", "visitCount", "isBlocked", "createdAt", "lastActiveAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private visitor-to-administrator inquiry conversation linked to a specific picture or listing.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "minLength": 38, "maxLength": 128, "pattern": "^inq_[a-f0-9]{32}_[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["admin_inquiry"] },
+        "targetType": { "type": "string", "enum": ["picture", "listing", "general"] },
+        "visitorId": { "type": "string", "minLength": 36, "maxLength": 64, "pattern": "^vis_[a-f0-9]{32}$" },
+        "visitorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "listingId": { "type": "string", "maxLength": 128 },
+        "listingTitle": { "type": "string", "maxLength": 140 },
+        "listingImageUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "resolved", "flagged"] },
+        "flagReason": { "type": "string", "maxLength": 300 },
+        "lastMessage": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "lastSenderRole": { "type": "string", "enum": ["visitor", "admin"] },
+        "unreadByAdmin": { "type": "number" },
+        "unreadByVisitor": { "type": "number" },
+        "threadMessages": { "type": "array" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "type", "targetType", "visitorId", "visitorName", "listingId", "listingTitle", "status", "lastMessage", "lastSenderRole", "unreadByAdmin", "unreadByVisitor", "threadMessages", "lastMessageAt", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Permanent message record stored in the messages collection linked to a conversation and picture.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 38, "maxLength": 128, "pattern": "^inq_[a-f0-9]{32}_[a-zA-Z0-9_\\-]+$" },
+        "visitorId": { "type": "string", "minLength": 36, "maxLength": 64, "pattern": "^vis_[a-f0-9]{32}$" },
+        "postId": { "type": "string", "maxLength": 128 },
+        "postTitle": { "type": "string", "maxLength": 140 },
+        "senderRole": { "type": "string", "enum": ["visitor", "admin"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "text": { "type": "string", "maxLength": 1500 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "conversationId", "visitorId", "senderRole", "senderName", "text", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Real-time administrator notification for incoming visitor inquiries and messages.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientRole": { "type": "string", "enum": ["admin"] },
+        "type": { "type": "string", "enum": ["new_message", "new_conversation"] },
+        "conversationId": { "type": "string", "minLength": 38, "maxLength": 128, "pattern": "^inq_[a-f0-9]{32}_[a-zA-Z0-9_\\-]+$" },
+        "visitorId": { "type": "string", "minLength": 36, "maxLength": 64, "pattern": "^vis_[a-f0-9]{32}$" },
+        "visitorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "postTitle": { "type": "string", "maxLength": 140 },
+        "preview": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "recipientRole", "type", "conversationId", "visitorId", "visitorName", "postTitle", "preview", "isRead", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Platform-wide announcement published by the administrator.",
+      "type": "object",
+      "properties": {
+        "announcementId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "adminId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["published", "draft", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["announcementId", "title", "message", "adminId", "status", "createdAt", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Platform configuration managed by the administrator.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "tagline": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "moderationNotice": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteName", "tagline", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized administrator registry."
+    },
+    "/availabilityListings/{listingId}": {
+      "schema": { "$ref": "#/entities/AvailabilityListing" },
+      "description": "Admin-published consent-based adult availability listings."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Public gallery picture posts hosted on ImageKit."
+    },
+    "/visitors/{visitorId}": {
+      "schema": { "$ref": "#/entities/Visitor" },
+      "description": "Anonymous visitor session records for real analytics and blocking."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private visitor-to-administrator conversations."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Permanent message records for admin message center and analytics."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Real-time notifications for incoming visitor messages."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Official platform announcements."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Admin-managed platform settings."
+    }
+  }
+}

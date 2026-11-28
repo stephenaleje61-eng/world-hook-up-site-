@@ -1,0 +1,491 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connectivity verification document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // =========================================================================
+    // PRIMITIVE HELPERS
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidVisitorDocId(id) {
+      return id is string && id.size() == 36 && id.matches('^vis_[a-f0-9]{32}$');
+    }
+
+    function isValidVisitorInquiryId(id) {
+      return id is string && id.size() >= 38 && id.size() <= 128 && id.matches('^inq_[a-f0-9]{32}_[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'sirrodstephen@gmail.com';
+    }
+
+    function isAllowedImageUrl(url) {
+      return url is string && (url == '' || (url.size() <= 500 && url.matches('^https://ik\\.imagekit\\.io/gssee4822/.*$')));
+    }
+
+    function isVisitorBlocked(visitorId) {
+      return exists(/databases/$(database)/documents/visitors/$(visitorId))
+        && get(/databases/$(database)/documents/visitors/$(visitorId)).data.isBlocked == true;
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS
+    // =========================================================================
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['adminUid', 'label', 'createdAt', 'lastActiveAt'])
+        && data.keys().hasOnly(['adminUid', 'label', 'createdAt', 'lastActiveAt'])
+        && isValidId(data.adminUid)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.createdAt is timestamp
+        && data.lastActiveAt is timestamp;
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll([
+          'listingId', 'title', 'displayName', 'age', 'gender', 'country',
+          'region', 'city', 'description', 'imageUrl', 'additionalImages',
+          'contactType', 'consentConfirmed', 'status', 'adminId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'title', 'displayName', 'age', 'gender', 'country',
+          'region', 'city', 'description', 'imageUrl', 'additionalImages',
+          'contactType', 'consentConfirmed', 'status', 'adminId',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.listingId)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && data.age is number && data.age >= 18 && data.age <= 110
+        && data.gender is string && data.gender.size() >= 2 && data.gender.size() <= 40
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 80
+        && data.region is string && data.region.size() >= 1 && data.region.size() <= 80
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 1500
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 500
+        && data.additionalImages is list && data.additionalImages.size() <= 6
+        && (data.additionalImages.size() == 0 || data.additionalImages[0] is string)
+        && data.contactType is string && data.contactType.size() >= 2 && data.contactType.size() <= 200
+        && data.consentConfirmed is bool && data.consentConfirmed == true
+        && data.status is string && data.status in ['available', 'busy', 'expired', 'suspended']
+        && isValidId(data.adminId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPost(data) {
+      return data.keys().hasAll([
+          'postId', 'title', 'userId', 'userName', 'imageUrl', 'caption',
+          'country', 'category', 'status', 'likesCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'postId', 'title', 'userId', 'userName', 'imageUrl', 'caption',
+          'country', 'region', 'city', 'category', 'status', 'likesCount',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.postId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 500
+        && data.caption is string && data.caption.size() <= 1200
+        && data.country is string && data.country.size() >= 1 && data.country.size() <= 80
+        && (!('region' in data) || (data.region is string && data.region.size() <= 80))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 80))
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.status is string && data.status in ['published', 'unpublished']
+        && data.likesCount is number && data.likesCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVisitor(data) {
+      return data.keys().hasAll(['visitorId', 'visitorName', 'lastView', 'visitCount', 'isBlocked', 'createdAt', 'lastActiveAt'])
+        && data.keys().hasOnly(['visitorId', 'visitorName', 'lastView', 'visitCount', 'isBlocked', 'createdAt', 'lastActiveAt'])
+        && isValidVisitorDocId(data.visitorId)
+        && data.visitorName is string && data.visitorName.size() >= 1 && data.visitorName.size() <= 80
+        && data.lastView is string && data.lastView.size() >= 1 && data.lastView.size() <= 40
+        && data.visitCount is number && data.visitCount >= 1 && data.visitCount <= 1000000
+        && data.isBlocked is bool
+        && data.createdAt is timestamp
+        && data.lastActiveAt is timestamp;
+    }
+
+    function isValidThreadMessage(msg) {
+      return msg is map
+        && msg.keys().hasAll(['messageId', 'senderRole', 'senderName', 'text', 'createdAtIso'])
+        && msg.keys().hasOnly(['messageId', 'senderRole', 'senderName', 'text', 'imageUrl', 'createdAtIso'])
+        && msg.messageId is string && msg.messageId.size() >= 3 && msg.messageId.size() <= 128
+        && msg.senderRole is string && msg.senderRole in ['visitor', 'admin']
+        && msg.senderName is string && msg.senderName.size() >= 1 && msg.senderName.size() <= 80
+        && msg.text is string && msg.text.size() <= 1500
+        && (!('imageUrl' in msg) || isAllowedImageUrl(msg.imageUrl))
+        && (msg.text.size() >= 1 || ('imageUrl' in msg && msg.imageUrl.size() >= 1))
+        && msg.createdAtIso is string && msg.createdAtIso.size() >= 10 && msg.createdAtIso.size() <= 64;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'conversationId', 'type', 'targetType', 'visitorId', 'visitorName',
+          'listingId', 'listingTitle', 'status', 'lastMessage', 'lastSenderRole',
+          'unreadByAdmin', 'unreadByVisitor', 'threadMessages',
+          'lastMessageAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'conversationId', 'type', 'targetType', 'visitorId', 'visitorName',
+          'listingId', 'listingTitle', 'listingImageUrl', 'status', 'flagReason',
+          'lastMessage', 'lastSenderRole', 'unreadByAdmin', 'unreadByVisitor',
+          'threadMessages', 'lastMessageAt', 'createdAt'
+        ])
+        && isValidVisitorInquiryId(data.conversationId)
+        && data.type == 'admin_inquiry'
+        && data.targetType is string && data.targetType in ['picture', 'listing', 'general']
+        && isValidVisitorDocId(data.visitorId)
+        && data.visitorName is string && data.visitorName.size() >= 1 && data.visitorName.size() <= 80
+        && data.listingId is string && data.listingId.size() >= 1 && data.listingId.size() <= 128
+        && data.listingTitle is string && data.listingTitle.size() >= 1 && data.listingTitle.size() <= 140
+        && (!('listingImageUrl' in data) || (data.listingImageUrl is string && data.listingImageUrl.size() <= 500))
+        && data.status is string && data.status in ['open', 'resolved', 'flagged']
+        && (!('flagReason' in data) || (data.flagReason is string && data.flagReason.size() <= 300))
+        && data.lastMessage is string && data.lastMessage.size() <= 1500
+        && data.lastSenderRole is string && data.lastSenderRole in ['visitor', 'admin']
+        && data.unreadByAdmin is number && data.unreadByAdmin >= 0
+        && data.unreadByVisitor is number && data.unreadByVisitor >= 0
+        && data.threadMessages is list && data.threadMessages.size() <= 120
+        && (data.threadMessages.size() == 0 || isValidThreadMessage(data.threadMessages[data.threadMessages.size() - 1]))
+        && data.lastMessageAt is timestamp
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'messageId', 'conversationId', 'visitorId', 'senderRole',
+          'senderName', 'text', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'messageId', 'conversationId', 'visitorId', 'postId', 'postTitle',
+          'senderRole', 'senderName', 'text', 'imageUrl', 'createdAt'
+        ])
+        && isValidId(data.messageId)
+        && isValidVisitorInquiryId(data.conversationId)
+        && isValidVisitorDocId(data.visitorId)
+        && (!('postId' in data) || (data.postId is string && data.postId.size() <= 128))
+        && (!('postTitle' in data) || (data.postTitle is string && data.postTitle.size() <= 140))
+        && data.senderRole is string && data.senderRole in ['visitor', 'admin']
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.text is string && data.text.size() <= 1500
+        && (!('imageUrl' in data) || isAllowedImageUrl(data.imageUrl))
+        && (data.text.size() >= 1 || ('imageUrl' in data && data.imageUrl.size() >= 1))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'notificationId', 'recipientRole', 'type', 'conversationId',
+          'visitorId', 'visitorName', 'postTitle', 'preview', 'isRead', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'notificationId', 'recipientRole', 'type', 'conversationId',
+          'visitorId', 'visitorName', 'postTitle', 'preview', 'isRead', 'createdAt'
+        ])
+        && isValidId(data.notificationId)
+        && data.recipientRole == 'admin'
+        && data.type is string && data.type in ['new_message', 'new_conversation']
+        && isValidVisitorInquiryId(data.conversationId)
+        && isValidVisitorDocId(data.visitorId)
+        && data.visitorName is string && data.visitorName.size() >= 1 && data.visitorName.size() <= 80
+        && data.postTitle is string && data.postTitle.size() <= 140
+        && data.preview is string && data.preview.size() >= 1 && data.preview.size() <= 300
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['announcementId', 'title', 'message', 'adminId', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['announcementId', 'title', 'message', 'imageUrl', 'adminId', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.announcementId)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 2000
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && isValidId(data.adminId)
+        && data.status is string && data.status in ['published', 'draft', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['siteName', 'tagline', 'updatedAt'])
+        && data.keys().hasOnly(['siteName', 'tagline', 'moderationNotice', 'updatedAt'])
+        && data.siteName is string && data.siteName.size() >= 3 && data.siteName.size() <= 100
+        && data.tagline is string && data.tagline.size() >= 3 && data.tagline.size() <= 160
+        && (!('moderationNotice' in data) || (data.moderationNotice is string && data.moderationNotice.size() <= 500))
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTIONS
+    // =========================================================================
+
+    match /admins/{adminUid} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(adminUid)
+        && adminUid == request.auth.uid
+        && isValidAdminRecord(incoming())
+        && incoming().adminUid == adminUid
+        && incoming().createdAt == request.time
+        && incoming().lastActiveAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(adminUid)
+        && adminUid == request.auth.uid
+        && isValidAdminRecord(incoming())
+        && incoming().adminUid == existing().adminUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastActiveAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'lastActiveAt']);
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    match /availabilityListings/{listingId} {
+      allow get: if isValidId(listingId) && (existing().status in ['available', 'busy'] || isAdmin());
+      allow list: if existing().status in ['available', 'busy'] || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && incoming().listingId == listingId
+        && incoming().adminId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && incoming().listingId == existing().listingId
+        && incoming().adminId == existing().adminId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'displayName', 'age', 'gender', 'country', 'region', 'city',
+          'description', 'imageUrl', 'additionalImages', 'contactType',
+          'consentConfirmed', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(listingId);
+    }
+
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(postId)
+        && isValidPost(incoming())
+        && incoming().postId == postId
+        && incoming().userId == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(postId)
+        && isValidPost(incoming())
+        && incoming().postId == existing().postId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'userName', 'imageUrl', 'caption', 'country', 'region',
+          'city', 'category', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(postId);
+    }
+
+    match /visitors/{visitorId} {
+      allow list: if isAdmin();
+      allow get: if isAdmin() || isValidVisitorDocId(visitorId);
+
+      allow create: if isValidVisitorDocId(visitorId)
+        && isValidVisitor(incoming())
+        && incoming().visitorId == visitorId
+        && incoming().isBlocked == false
+        && incoming().visitCount == 1
+        && incoming().createdAt == request.time
+        && incoming().lastActiveAt == request.time;
+
+      allow update: if isValidVisitorDocId(visitorId)
+        && isValidVisitor(incoming())
+        && incoming().visitorId == existing().visitorId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isBlocked', 'visitorName', 'lastActiveAt'])
+          ) ||
+          (
+            incoming().isBlocked == existing().isBlocked
+            && incoming().lastActiveAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['visitorName', 'lastView', 'visitCount', 'lastActiveAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidVisitorDocId(visitorId);
+    }
+
+    match /conversations/{conversationId} {
+      allow list: if isAdmin();
+
+      allow get: if isAdmin() || (isValidVisitorInquiryId(conversationId) && (resource == null || existing().type == 'admin_inquiry'));
+
+      allow create: if isValidVisitorInquiryId(conversationId)
+        && isValidConversation(incoming())
+        && incoming().conversationId == conversationId
+        && !isVisitorBlocked(incoming().visitorId)
+        && incoming().status == 'open'
+        && incoming().lastSenderRole == 'visitor'
+        && incoming().threadMessages.size() == 1
+        && incoming().threadMessages[0].senderRole == 'visitor'
+        && incoming().unreadByAdmin == 1
+        && incoming().unreadByVisitor == 0
+        && incoming().createdAt == request.time
+        && incoming().lastMessageAt == request.time;
+
+      allow update: if isValidVisitorInquiryId(conversationId)
+        && isValidConversation(incoming())
+        && incoming().conversationId == existing().conversationId
+        && incoming().type == existing().type
+        && incoming().targetType == existing().targetType
+        && incoming().visitorId == existing().visitorId
+        && incoming().listingId == existing().listingId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'threadMessages', 'lastMessage', 'lastSenderRole', 'lastMessageAt',
+              'unreadByAdmin', 'unreadByVisitor', 'status', 'flagReason'
+            ])
+          ) ||
+          (
+            !isVisitorBlocked(existing().visitorId)
+            && incoming().lastSenderRole == 'visitor'
+            && incoming().lastMessageAt == request.time
+            && incoming().threadMessages.size() == existing().threadMessages.size() + 1
+            && incoming().threadMessages[incoming().threadMessages.size() - 1].senderRole == 'visitor'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'threadMessages', 'lastMessage', 'lastSenderRole', 'lastMessageAt',
+              'unreadByAdmin', 'unreadByVisitor', 'visitorName'
+            ])
+          ) ||
+          (
+            incoming().unreadByVisitor == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['unreadByVisitor'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidVisitorInquiryId(conversationId);
+    }
+
+    match /messages/{messageId} {
+      allow list, get: if isAdmin();
+
+      allow create: if isValidId(messageId)
+        && isValidChatMessage(incoming())
+        && incoming().messageId == messageId
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().senderRole == 'visitor'
+            && !isVisitorBlocked(incoming().visitorId)
+            && existsAfter(/databases/$(database)/documents/conversations/$(incoming().conversationId))
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    match /notifications/{notificationId} {
+      allow list, get: if isAdmin();
+
+      allow create: if isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().notificationId == notificationId
+        && incoming().isRead == false
+        && incoming().createdAt == request.time
+        && !isVisitorBlocked(incoming().visitorId)
+        && existsAfter(/databases/$(database)/documents/conversations/$(incoming().conversationId));
+
+      allow update: if isAdmin()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().notificationId == existing().notificationId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().announcementId == announcementId
+        && incoming().adminId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().announcementId == existing().announcementId
+        && incoming().adminId == existing().adminId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'imageUrl', 'status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    match /siteSettings/{settingId} {
+      allow get: if settingId == 'platform';
+      allow create, update: if isAdmin()
+        && settingId == 'platform'
+        && isValidSiteSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && settingId == 'platform';
+    }
+  }
+}

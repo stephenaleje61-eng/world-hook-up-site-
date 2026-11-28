@@ -1,0 +1,6 @@
+{
+  "name": "WORLD HOOK-UP & FUN GROUP",
+  "description": "Meet People. Make Friends. Connect Worldwide. International 18+ social networking, verified availability connections, picture sharing, and real-time chat.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
